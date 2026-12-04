@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Батьківський комітет — кабінет директора</title>
+<style>
+  body{font-family:Arial,sans-serif;margin:0;background:#f3f5f9;color:#222}
+  header{background:#1f3a6e;color:#fff;padding:14px 20px}
+  nav{display:flex;gap:6px;padding:10px 20px;background:#e3e8f2;flex-wrap:wrap}
+  nav button{padding:8px 14px;border:0;border-radius:6px;cursor:pointer;background:#fff}
+  nav button.active{background:#1f3a6e;color:#fff}
+  main{padding:20px;max-width:960px;margin:auto}
+  form{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+  input,select,textarea{padding:8px;border:1px solid #bbb;border-radius:6px;font:inherit}
+  textarea{width:100%}
+  .add{background:#2e7d32;color:#fff;border:0;border-radius:6px;padding:8px 14px;cursor:pointer}
+  table{width:100%;border-collapse:collapse;background:#fff}
+  th,td{padding:8px;border-bottom:1px solid #ddd;text-align:left;vertical-align:top}
+  th{background:#eef1f7}
+  .del{background:#c62828;color:#fff;border:0;border-radius:4px;cursor:pointer}
+  .bal{font-size:18px;margin:10px 0}
+  .tools{margin-top:20px;display:flex;gap:8px}
+</style>
+</head>
+<body>
+<header><h2>Робота з батьківським комітетом</h2></header>
+<nav id="nav"></nav>
+<main id="app"></main>
+
+<script>
+const KEY = "parent_committee_data";
+let db = JSON.parse(localStorage.getItem(KEY) || '{"members":[],"meetings":[],"tasks":[],"money":[]}');
+let tab = "members";
+const save = () => localStorage.setItem(KEY, JSON.stringify(db));
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+const tabs = {
+  members: {title:"Склад комітету", fields:[
+    ["name","ПІБ","text"],["cls","Клас","text"],
+    ["role","Роль","text"],["phone","Телефон","text"]]},
+  meetings: {title:"Засідання", fields:[
+    ["date","Дата","date"],["topic","Тема","text"],["protocol","Протокол / рішення","area"]]},
+  tasks: {title:"Завдання", fields:[
+    ["text","Завдання","text"],["who","Відповідальний","text"],
+    ["due","Термін","date"],["status","Статус","select",["Нове","В роботі","Виконано"]]]},
+  money: {title:"Фінанси", fields:[
+    ["date","Дата","date"],["note","Призначення","text"],
+    ["type","Тип","select",["Надходження","Витрата"]],["sum","Сума, грн","number"]]}
+};
+
+function render(){
+  document.getElementById("nav").innerHTML = Object.entries(tabs).map(([k,v]) =>
+    `<button class="${k===tab?"active":""}" onclick="tab='${k}';render()">${v.title}</button>`).join("");
+  const t = tabs[tab], rows = db[tab];
+  let html = `<h3>${t.title}</h3><form onsubmit="add(event)">` + t.fields.map(([k,l,type,opts]) => {
+    if(type==="select") return `<select name="${k}">${opts.map(o=>`<option>${o}</option>`).join("")}</select>`;
+    if(type==="area") return `<textarea name="${k}" rows="3" placeholder="${l}"></textarea>`;
+    return `<input name="${k}" type="${type}" placeholder="${l}" ${type==="number"?'step="0.01"':""} required>`;
+  }).join("") + `<button class="add">Додати</button></form>`;
+
+  if(tab==="money"){
+    const bal = rows.reduce((s,r)=> s + (r.type==="Витрата"?-1:1)*Number(r.sum||0), 0);
+    html += `<div class="bal">Баланс: <b>${bal.toFixed(2)} грн</b></div>`;
+  }
+  html += `<table><tr>${t.fields.map(f=>`<th>${f[1]}</th>`).join("")}<th></th></tr>` +
+    rows.map((r,i)=>`<tr>${t.fields.map(f=>`<td>${esc(r[f[0]])}</td>`).join("")}
+    <td><button class="del" onclick="del(${i})">×</button></td></tr>`).join("") + `</table>
+    <div class="tools">
+      <button onclick="exportJson()">Експорт JSON</button>
+      <label>Імпорт: <input type="file" accept=".json" onchange="importJson(event)"></label>
+    </div>`;
+  document.getElementById("app").innerHTML = html;
+}
+function add(e){
+  e.preventDefault();
+  db[tab].push(Object.fromEntries(new FormData(e.target)));
+  save(); render();
+}
+function del(i){ if(confirm("Видалити запис?")){ db[tab].splice(i,1); save(); render(); } }
+function exportJson(){
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(db,null,2)],{type:"application/json"}));
+  a.download = "komitet-backup.json"; a.click();
+}
+function importJson(e){
+  const r = new FileReader();
+  r.onload = () => { db = JSON.parse(r.result); save(); render(); };
+  r.readAsText(e.target.files[0]);
+}
+render();
+</script>
+</body>
+</html>
